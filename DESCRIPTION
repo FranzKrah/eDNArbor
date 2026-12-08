@@ -3,7 +3,7 @@ Title: Build Community Phylogenies from a Backbone Tree and eDNA OTU Sequences
 Version: 0.2.3
 Authors@R: 
     person("Franz", "Krah", role = c("aut", "cre"),
-           email = "franzkrah@googlemail.com")
+           email = "krah@uni-bayreuth.de")
 Description: Builds phylogenies for eDNA / metabarcoding communities by combining
     a user-supplied backbone phylogeny with OTU taxonomy and sequences. Taxa
     missing from the backbone are attached at the lowest higher rank present,
@@ -30,3 +30,5 @@ Suggests:
 biocViews: Phylogenetics, Metagenomics
 Config/testthat/edition: 3
 VignetteBuilder: knitr
+URL: https://github.com/FranzKrah/eDNArbor
+BugReports: https://github.com/FranzKrah/eDNArbor/issues
