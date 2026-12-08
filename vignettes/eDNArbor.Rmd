@@ -1,0 +1,150 @@
+---
+title: "Building community phylogenies with eDNArbor"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Building community phylogenies with eDNArbor}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 6)
+has_decipher <- requireNamespace("DECIPHER", quietly = TRUE)
+dist_method <- if (has_decipher) "alignment" else "kmer"
+```
+
+eDNArbor builds a phylogeny of the OTUs of an eDNA / metabarcoding data set
+from three inputs:
+
+1. a **backbone phylogeny** you supply, with taxa as tip labels (e.g. a
+   genus-level tree) and/or as internal node labels (e.g. GTDB),
+2. the **OTU taxonomy** (SINTAX output or any table with one column per rank),
+3. the **OTU sequences** (FASTA).
+
+The example data are small subsets of an ITS (fungi) and a 16S (bacteria)
+data set, shipped with the package.
+
+```{r}
+library(eDNArbor)
+ex <- function(f) system.file("extdata", f, package = "eDNArbor")
+
+tax  <- read_taxonomy(ex("its_example.tax"))
+seqs <- read_otu_seqs(ex("its_example.fasta"))
+bb   <- prepare_backbone(ex("its_backbone.tre"))
+bb
+head(tax)
+```
+
+The placement follows one rule, described in detail with a flowchart in
+`vignette("methods", package = "eDNArbor")`. In short: every OTU belongs to
+the group of its lowest known rank (its genus, or without genus its family,
+and so on); each group becomes one subtree; the subtree goes to the lowest
+rank of the group that is found in the backbone; only groups with nothing in
+the backbone are placed by sequence similarity. The steps can also be run one
+by one.
+
+## Step 1: groups
+
+```{r}
+groups <- make_groups(tax, "genus", seqs = seqs)
+table(groups$group_rank)
+```
+
+## Step 2: one subtree per group
+
+Each group with several OTUs gets a neighbour-joining tree built from the OTU
+sequences, aligned with DECIPHER (`distance = "alignment"`), or compared by
+k-mer profiles (`distance = "kmer"`, no alignment). A group of one OTU is a
+single tip.
+
+```{r}
+subs <- build_subtrees(seqs, groups, distance = dist_method, verbose = FALSE)
+length(subs)
+```
+
+## Step 3: guide tree and grafting
+
+`build_guide_tree()` reduces the backbone to one tip per group. A group whose
+own taxon is in the backbone (tip, node label, or MRCA of its lower taxa)
+takes its place (3a). Otherwise it is attached to its family, order, class or
+phylum, by node label or by the MRCA of the backbone taxa of that rank (3b).
+Groups attached at the same node form a polytomy. The log says how each group
+got in.
+
+```{r}
+guide <- build_guide_tree(bb, tax, rank = "genus", groups = groups, seed = 1)
+guide
+table(guide$log$status)
+gr <- graft_subtrees(guide, subs, groups)
+```
+
+## Step 4: groups not found in the backbone
+
+Groups with no rank in the backbone are attached next to the clade with the
+highest average k-mer similarity, searched within their order, then class,
+then phylum, then anywhere.
+
+```{r}
+missing <- guide$log$taxon[guide$log$status == "not_in_backbone"]
+pl <- place_by_similarity(gr$tree, seqs, tax, groups, which = missing, subtrees = subs,
+                          anchored = gr$log$OTU, distance = dist_method, verbose = FALSE)
+head(pl$log)
+```
+
+## Step 5: finishing
+
+`finalize_tree()` drops backbone tips without OTUs, fixes zero or negative
+branch lengths, and makes the tree ultrametric. `ultrametric = "chronos"`
+(the default) uses penalised likelihood and can take several minutes for
+large trees; `"extend"` is fast; `"none"` skips it.
+
+```{r}
+tree <- finalize_tree(pl$tree, tax, ultrametric = "extend")
+tree
+```
+
+## All in one call
+
+`edna_arbor()` runs all steps and returns the tree with a placement table:
+one row per OTU, telling you by which step and route it entered the tree.
+`summary()` starts with the backbone coverage: how many genera (or families)
+were in the backbone and how many had to be added, which families the added
+ones belong to, and how many OTUs sit in each, as numbers and percentages.
+The placement table is useful for sensitivity analyses, e.g. rerunning a
+diversity analysis without the OTUs placed by similarity (step 4).
+
+```{r}
+res <- edna_arbor(bb, tax, seqs, graft_rank = "family", seed = 1,
+                  subtree_args = list(distance = dist_method),
+                  finalize_args = list(ultrametric = "extend"), verbose = FALSE)
+summary(res)
+plot(res)
+```
+
+With `include = "backbone"` only OTUs whose genus (or family) is in the
+backbone are kept; all others are dropped and listed in `res$dropped`. This
+gives a smaller tree that rests on the backbone alone, next to the more
+comprehensive one from `include = "all"`.
+
+Polytomies where several groups were attached at the same node are kept in
+the final tree. For a set of randomly resolved trees use e.g.
+`replicate(100, ape::multi2di(res$tree), simplify = FALSE)`. `n_trees > 1`
+builds several trees that differ in the random resolution of the backbone's
+own polytomies; `consensus_tree()` summarises them.
+
+## A GTDB backbone (bacteria)
+
+GTDB trees have genomes as tips and taxa as node labels such as
+`'100.0:f__Moraxellaceae; g__Psychrobacter'`. `parse_labels()` reads these by
+default, so the same call works:
+
+```{r}
+res16 <- edna_arbor(ex("16s_backbone.tre"), read_taxonomy(ex("16s_example.tax")),
+                    read_otu_seqs(ex("16s_example.fasta")), graft_rank = "genus",
+                    seed = 1, subtree_args = list(distance = dist_method),
+                    finalize_args = list(ultrametric = "extend"), verbose = FALSE)
+summary(res16)
+```
+
+If your labels use another convention, pass your own `label_parser` to
+`prepare_backbone()`.

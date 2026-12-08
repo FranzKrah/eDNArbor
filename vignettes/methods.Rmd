@@ -1,0 +1,147 @@
+---
+title: "How eDNArbor places OTUs"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How eDNArbor places OTUs}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+eDNArbor places every OTU by one rule. The figure shows the path of a group
+of OTUs from the inputs to the final tree; the text below gives the details
+for a methods section.
+
+```{r flowchart, echo = FALSE, fig.width = 8.4, fig.height = 10, out.width = "100%"}
+draw <- function() {
+  par(mar = c(0, 0, 0, 0), family = "sans")
+  plot(NA, xlim = c(0, 100), ylim = c(0, 124), axes = FALSE, xlab = "", ylab = "", asp = NA)
+  box_ <- function(x, y, w, h, lab, fill = "white", border = "grey30", cex = 0.95, font = 1) {
+    rect(x - w/2, y - h/2, x + w/2, y + h/2, col = fill, border = border, lwd = 1.3)
+    text(x, y, lab, cex = cex, font = font)
+  }
+  dia <- function(x, y, w, h, lab, cex = 0.9) {
+    polygon(c(x - w/2, x, x + w/2, x), c(y, y + h/2, y, y - h/2), col = "#FFF6E0", border = "grey30", lwd = 1.3)
+    text(x, y, lab, cex = cex)
+  }
+  arr <- function(x0, y0, x1, y1, lab = NULL, pos = 4) {
+    arrows(x0, y0, x1, y1, length = 0.09, lwd = 1.2, col = "grey25")
+    if (!is.null(lab)) text((x0 + x1)/2, (y0 + y1)/2, lab, pos = pos, cex = 0.85, col = "grey20", font = 3)
+  }
+  blue <- "#E3EEF9"; green <- "#E5F3E5"; cx <- 40; W <- 66
+  text(50, 121, "eDNArbor: one rule for placing OTUs", cex = 1.3, font = 2)
+  box_(cx, 112, W, 7, "Inputs: backbone tree  +  OTU taxonomy  +  OTU sequences", fill = "grey95")
+  arr(cx, 108.5, cx, 104.5)
+  box_(cx, 100, W, 8, "1  Group OTUs by their lowest known rank, up to family\n(OTUs known only above family go to step 4 one by one)", fill = blue)
+  arr(cx, 96, cx, 92)
+  box_(cx, 88, W, 7, "2  Build one NJ subtree per group\n(a group of 1 OTU is a single tip)", fill = blue)
+  arr(cx, 84.5, cx, 81.5)
+  dia(cx, 74.5, 58, 14, "3a  Is the group's own taxon in the\nbackbone (tip, label or MRCA)?")
+  arr(cx + 29, 74.5, 78.8, 74.5); text(74.5, 76.2, "yes", cex = 0.85, font = 3)
+  box_(89, 74.5, 20, 15, "Replaces the\ntaxon's tip, or\njoins its clade's\nnode (polytomy)", fill = green, cex = 0.85)
+  arr(cx, 67.5, cx, 63.5, "no", 4)
+  dia(cx, 53.5, 76, 20, "3b  Is a higher rank of the group in the backbone?\nfamily -> order -> class -> phylum: label, else MRCA\nof its backbone taxa (>= 90% pure, else largest pure clade; never root or kingdom)", cex = 0.82)
+  arr(cx + 38, 53.5, 80, 53.5); text(79, 55.2, "yes", cex = 0.85, font = 3, pos = 2)
+  box_(89, 53.5, 18, 13, "Attach at that\nnode as a\npolytomy\n(lowest rank wins)", fill = green, cex = 0.85)
+  arr(cx, 43.5, cx, 40, "no", 4)
+  box_(cx, 34, W, 10, "4  Attach next to the most similar clade:\naverage best k-mer similarity of the group's\nOTUs per clade, within order -> class -> phylum -> all", fill = green)
+  arr(cx, 29, cx, 25.5)
+  # side routes join step 5 along the right margin
+  segments(89, 67, 89, 60); segments(89, 47, 89, 22); arr(89, 22, cx + W/2, 22)
+  box_(cx, 22, W, 7, "5  Groups attached at the same point share one node;\nthis polytomy is kept in the final tree", fill = blue)
+  arr(cx, 18.5, cx, 15)
+  box_(cx, 11, W, 7, "Finish: drop backbone tips without OTUs;\noptionally make ultrametric", fill = "grey95")
+  text(50, 3.5, "Every OTU's route (3a, 3b + rank, or 4 + rank) and its match are logged in res$placement.",
+       cex = 0.85, col = "grey25", font = 3)
+}
+draw()
+```
+
+## 1 Groups
+
+Each OTU belongs to the group of its lowest known rank, starting at the graft
+rank (`graft_rank`, genus or family). In genus mode an OTU with a genus is in
+its genus group; an OTU without genus but with a family is in the group
+`family:<name>`; without family, `order:<name>`, and so on. OTUs without any
+rank form a group of their own (`none:<OTU>`). Groups are formed only up to
+family (`max_group_rank`): an OTU known only as, say, order Diptera is not
+lumped with all other such OTUs into one subtree, but placed on its own by
+similarity within its order (step 4). Only if that order has no relatives in
+the tree do its OTUs stay one group.
+
+## 2 Subtrees
+
+Each group with two or more OTUs becomes one neighbour-joining tree, from
+aligned sequences (DECIPHER; `distance = "alignment"`) or from k-mer profile
+distances (`distance = "kmer"`). The tree is midpoint-rooted. A group of one
+OTU is a single tip.
+
+## 3 Attachment by taxonomy
+
+The backbone is reduced to one tip per group found in it (**3a**): a tip with
+the group's name, a node labelled with it, or the MRCA of the backbone taxa
+of lower rank that belong to it. The group's subtree replaces that tip.
+A higher group (e.g. `family:F`) whose taxon is a clade in the backbone joins
+that clade's node.
+
+Otherwise (**3b**) the group goes to the lowest higher rank found in the
+backbone: family, then order, class, phylum. A rank is found by its node
+label or, without a label, by the MRCA of the backbone taxa that belong to it
+by the taxonomy. Such an MRCA is used only if at least 90% of the taxa of
+that rank below it belong to the taxon (`mrca_min_purity`), and never at the
+root of the backbone. If the taxon is split up in the backbone so that its
+MRCA is not pure, its largest pure clade (with at least two of its taxa) is
+used instead (route `attached_<rank>_clade`). Kingdom (or domain) is never used, as it is too broad
+to be informative.
+
+The guide tree gets Grafen branch lengths (`grafen_power`). Subtrees are
+scaled to fit (`subtree_scale = "fit"`): the subtree's crown takes
+`crown_fraction` of the depth available below its attachment point.
+
+## 4 Attachment by similarity
+
+A group with no rank in the backbone is attached next to the most similar
+clade already in the tree. Candidate clades are the groups of the OTUs in the
+tree that share the group's order, or, if there are none, its class, then
+phylum, then all OTUs (`constrain`, `global_fallback`). For each candidate
+clade, every OTU of the group contributes its highest k-mer (k = 6) cosine
+similarity to an OTU of the clade; the clade with the highest average wins.
+
+## 5 Polytomies
+
+Groups attached at the same node share it as a polytomy, so the order in
+which groups are attached does not matter. These polytomies are kept in the
+final tree; random resolutions can be made afterwards with
+`ape::multi2di()`. Polytomies in the backbone itself are resolved at random
+when the guide tree is built (`resolve_polytomies`).
+
+## Finishing
+
+The backbone is used with its own root; `prepare_backbone(outgroup = ...)`
+reroots it first, e.g. on Ephemeroptera and Odonata for insects.
+
+Backbone tips without OTUs are dropped, zero or negative branch lengths are
+set to a small positive value, and the tree is made ultrametric with
+`chronos` (penalised likelihood) or by extending terminal branches
+(`ultrametric = "extend"`).
+
+## What is logged
+
+`res$placement` has one row per OTU with its group, the `step` (3a, 3b, 4)
+and the `route`:
+
+| route | meaning |
+|---|---|
+| `backbone_tip` | the group's taxon is a backbone tip |
+| `backbone_clade` | the group's taxon is a labelled backbone node |
+| `backbone_lower_taxa` | MRCA of the backbone taxa of lower rank in the group |
+| `attached_<rank>` | attached at the node labelled with that rank's taxon |
+| `attached_<rank>_mrca` | attached at the MRCA of that rank's backbone taxa |
+| `attached_<rank>_clade` | attached at the largest pure clade of a taxon split up in the backbone |
+| `similarity_<rank>` | step 4, searched within that rank (`global`: all OTUs) |
+
+`summary(res)` starts with the backbone coverage at the graft rank and then
+tabulates OTUs by step and route.

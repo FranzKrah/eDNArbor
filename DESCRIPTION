@@ -1,0 +1,32 @@
+Package: eDNArbor
+Title: Build Community Phylogenies from a Backbone Tree and eDNA OTU Sequences
+Version: 0.2.3
+Authors@R: 
+    person("Franz", "Krah", role = c("aut", "cre"),
+           email = "franzkrah@googlemail.com")
+Description: Builds phylogenies for eDNA / metabarcoding communities by combining
+    a user-supplied backbone phylogeny with OTU taxonomy and sequences. Taxa
+    missing from the backbone are attached at the lowest higher rank present,
+    OTUs are grafted as neighbour-joining subtrees at genus or family level,
+    and remaining OTUs are placed next to their nearest k-mer match within
+    their order (falling back to class). Every OTU's placement is logged.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.1
+Depends: R (>= 4.1)
+Imports:
+    ape (>= 5.6),
+    phytools,
+    parallel,
+    Biostrings,
+    stats,
+    utils
+Suggests:
+    DECIPHER,
+    testthat (>= 3.0.0),
+    knitr,
+    rmarkdown
+biocViews: Phylogenetics, Metagenomics
+Config/testthat/edition: 3
+VignetteBuilder: knitr
