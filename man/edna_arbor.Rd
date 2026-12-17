@@ -18,6 +18,7 @@ edna_arbor(
   finalize_args = list(),
   include = c("all", "backbone"),
   max_group_rank = "family",
+  place_remaining = TRUE,
   verbose = TRUE
 )
 }
@@ -55,6 +56,12 @@ subtree (default \code{"family"}). OTUs known only at a higher rank (e.g.
 order Diptera) are placed one by one next to their most similar clade
 within that rank. \code{NULL} for no limit.}
 
+\item{place_remaining}{If \code{TRUE} (default), groups and OTUs with no rank
+in the backbone are attached by sequence similarity (step 4,
+\code{\link[=place_by_similarity]{place_by_similarity()}}). If \code{FALSE}, this step is skipped: the tree
+holds only OTUs placed through the backbone taxonomy (steps 3a and 3b),
+and the others are listed in \code{placement} with route \code{"not_placed"}.}
+
 \item{verbose}{Print progress.}
 }
 \value{
@@ -84,7 +91,7 @@ polytomy. The guide-tree tips are then replaced by the subtrees
 (\code{\link[=graft_subtrees]{graft_subtrees()}}).
 \item Groups with no rank in the backbone are attached next to the most
 similar clade, searched within their order, class, phylum
-(\code{\link[=place_by_similarity]{place_by_similarity()}}).
+(\code{\link[=place_by_similarity]{place_by_similarity()}}). Skipped with \code{place_remaining = FALSE}.
 \item Groups attached at the same point share one node (a polytomy).
 }
 

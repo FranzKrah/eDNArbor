@@ -132,3 +132,23 @@ test_that("include = 'backbone' keeps only OTUs of genera in the backbone", {
   expect_equal(nrow(res$dropped) + length(kept), nrow(res$placement))
   expect_output(summary(res), "Dropped")
 })
+
+test_that("place_remaining = FALSE skips the similarity step", {
+  tax <- read_taxonomy(ex("its_example.tax"))
+  seqs <- read_otu_seqs(ex("its_example.fasta"))
+  run <- function(pr) edna_arbor(ex("its_backbone.tre"), tax, seqs, graft_rank = "genus",
+                                 seed = 1, place_remaining = pr,
+                                 subtree_args = list(distance = "kmer"),
+                                 finalize_args = list(ultrametric = "none"), verbose = FALSE)
+  on <- run(TRUE); off <- run(FALSE)
+  sim_otus <- on$placement$OTU[on$placement$step %in% "4"]
+  expect_gt(length(sim_otus), 0)                      # the example has step-4 OTUs
+  expect_false(any(off$placement$step %in% "4"))
+  expect_false(any(grepl("^similarity_", off$placement$route)))
+  expect_setequal(off$tree$tip.label, setdiff(on$tree$tip.label, sim_otus))
+  expect_setequal(off$placement$OTU[off$placement$route == "not_placed"], sim_otus)
+  expect_false(off$settings$place_remaining)
+  expect_output(print(off), "not placed, place_remaining = FALSE")
+  expect_output(summary(off), "skipped with place_remaining = FALSE")
+  expect_error(run(NA), "place_remaining")
+})

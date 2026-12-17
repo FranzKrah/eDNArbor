@@ -15,7 +15,7 @@
 #'    ([graft_subtrees()]).
 #' 4. Groups with no rank in the backbone are attached next to the most
 #'    similar clade, searched within their order, class, phylum
-#'    ([place_by_similarity()]).
+#'    ([place_by_similarity()]). Skipped with `place_remaining = FALSE`.
 #' 5. Groups attached at the same point share one node (a polytomy).
 #'
 #' Finally backbone tips without OTUs are dropped and the tree is optionally
@@ -44,6 +44,11 @@
 #'   subtree (default `"family"`). OTUs known only at a higher rank (e.g.
 #'   order Diptera) are placed one by one next to their most similar clade
 #'   within that rank. `NULL` for no limit.
+#' @param place_remaining If `TRUE` (default), groups and OTUs with no rank
+#'   in the backbone are attached by sequence similarity (step 4,
+#'   [place_by_similarity()]). If `FALSE`, this step is skipped: the tree
+#'   holds only OTUs placed through the backbone taxonomy (steps 3a and 3b),
+#'   and the others are listed in `placement` with route `"not_placed"`.
 #' @param verbose Print progress.
 #' @return An object of class `edna_arbor` with elements `tree`, `guide`
 #'   (the guide tree object), `placement` (one row per OTU: its group, the
@@ -65,7 +70,9 @@ edna_arbor <- function(backbone, tax, seqs, graft_rank = c("genus", "family"),
                        guide_args = list(), subtree_args = list(),
                        place_args = list(), finalize_args = list(),
                        include = c("all", "backbone"), max_group_rank = "family",
-                       verbose = TRUE) {
+                       place_remaining = TRUE, verbose = TRUE) {
+  if (!is.logical(place_remaining) || length(place_remaining) != 1 || is.na(place_remaining))
+    stop("'place_remaining' must be TRUE or FALSE.")
   graft_rank <- match.arg(graft_rank)
   include <- match.arg(include)
   if (!inherits(backbone, "edna_backbone")) backbone <- prepare_backbone(backbone)
@@ -126,11 +133,20 @@ edna_arbor <- function(backbone, tax, seqs, graft_rank = c("genus", "family"),
     first <<- FALSE
     say("4  Grafting subtrees")
     gr <- graft_subtrees(g, subs, groups, verbose = verbose)
-    say("5  Placing ", length(not_in_bb), " groups not in the backbone by similarity")
-    pl <- do.call(place_by_similarity, c(list(gr$tree, seqs, tax, groups, which = not_in_bb,
-                                              subtrees = subs, anchored = gr$log$OTU,
-                                              distance = sub_dist, verbose = verbose),
-                                         place_args))
+    if (place_remaining) {
+      say("5  Placing ", length(not_in_bb), " groups not in the backbone by similarity")
+      pl <- do.call(place_by_similarity, c(list(gr$tree, seqs, tax, groups, which = not_in_bb,
+                                                subtrees = subs, anchored = gr$log$OTU,
+                                                distance = sub_dist, verbose = verbose),
+                                           place_args))
+    } else {
+      say("5  Skipped (place_remaining = FALSE): ", length(not_in_bb),
+          " groups not in the backbone are left out")
+      pl <- list(tree = gr$tree,
+                 log = data.frame(OTU = character(0), group = character(0),
+                                  searched = character(0), attached_to = character(0),
+                                  similarity = numeric(0)))
+    }
     say("   Finalising (", if (is.null(finalize_args$ultrametric)) "chronos" else
       finalize_args$ultrametric, ")")
     tr <- do.call(finalize_tree, c(list(pl$tree, tax), finalize_args))
@@ -152,7 +168,7 @@ edna_arbor <- function(backbone, tax, seqs, graft_rank = c("genus", "family"),
   structure(list(tree = tree, guide = guide, placement = placement, coverage = coverage,
                  dropped = d,
                  settings = list(graft_rank = graft_rank, n_trees = n_trees, seed = seed,
-                                 include = include)),
+                                 include = include, place_remaining = place_remaining)),
             class = "edna_arbor")
 }
 
@@ -195,6 +211,9 @@ print.edna_arbor <- function(x, ...) {
       nrow(x$placement), " OTUs placed",
       if (!is.null(x$dropped) && nrow(x$dropped))
         paste0(" (", nrow(x$dropped), " dropped, include = '", x$settings$include, "')"),
+      if (isFALSE(x$settings$place_remaining))
+        paste0(" (", sum(x$placement$route == "not_placed"),
+               " not placed, place_remaining = FALSE)"),
       if (x$settings$n_trees > 1)
         paste0(", ", x$settings$n_trees, " trees"), "\n", sep = "")
   invisible(x)
@@ -249,7 +268,9 @@ summary.edna_arbor <- function(object, ...) {
   cat("\nGroups (", length(unique(p$group[!is.na(p$group)])), "):\n", sep = "")
   print(table(group_rank = p$group_rank[!duplicated(p$group) & !is.na(p$group)]))
   cat("\nHow OTUs entered the tree (3a: own taxon in backbone, 3b: higher rank in",
-      "backbone, 4: by similarity):\n")
+      "backbone, 4: by similarity",
+      if (isFALSE(object$settings$place_remaining)) "; skipped with place_remaining = FALSE",
+      "):\n")
   print(tab, row.names = FALSE)
   invisible(tab)
 }

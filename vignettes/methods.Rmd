@@ -110,6 +110,10 @@ phylum, then all OTUs (`constrain`, `global_fallback`). For each candidate
 clade, every OTU of the group contributes its highest k-mer (k = 6) cosine
 similarity to an OTU of the clade; the clade with the highest average wins.
 
+This step can be switched off with `edna_arbor(..., place_remaining = FALSE)`.
+The tree then holds only OTUs placed through the backbone taxonomy (steps 3a
+and 3b); the other OTUs are kept in `res$placement` with route `not_placed`.
+
 ## 5 Polytomies
 
 Groups attached at the same node share it as a polytomy, so the order in
@@ -142,6 +146,7 @@ and the `route`:
 | `attached_<rank>_mrca` | attached at the MRCA of that rank's backbone taxa |
 | `attached_<rank>_clade` | attached at the largest pure clade of a taxon split up in the backbone |
 | `similarity_<rank>` | step 4, searched within that rank (`global`: all OTUs) |
+| `not_placed` | not in the tree, e.g. step 4 skipped with `place_remaining = FALSE` |
 
 `summary(res)` starts with the backbone coverage at the graft rank and then
 tabulates OTUs by step and route.
