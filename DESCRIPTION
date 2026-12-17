@@ -1,6 +1,6 @@
 Package: eDNArbor
 Title: Build Community Phylogenies from a Backbone Tree and eDNA OTU Sequences
-Version: 0.2.3
+Version: 0.2.5
 Authors@R: 
     person("Franz", "Krah", role = c("aut", "cre"),
            email = "krah@uni-bayreuth.de")

@@ -12,6 +12,7 @@ build_guide_tree(
   attach_at = NULL,
   mrca_attach = TRUE,
   mrca_min_purity = 0.9,
+  check_ranks = c("phylum", "class"),
   resolve_polytomies = TRUE,
   brlen = c("grafen", "keep"),
   grafen_power = 1,
@@ -41,6 +42,13 @@ to \code{tax} as the attachment point (status \verb{attached_<rank>_mrca}).}
 the taxonomy names found below it belong to the higher taxon, and it is
 not the root; otherwise the next rank is tried. Guards against
 non-monophyletic orders swallowing much of the tree.}
+
+\item{check_ranks}{Guard against homonyms: a taxon matched by name in the
+backbone is accepted only if it lies inside the group's taxa at these
+ranks, wherever they are labelled nodes of the backbone (e.g. Tedersoo's
+\code{P_}/\code{C_} labels). Otherwise the match is rejected (see \code{note} in the
+log) and the group is treated as missing from the backbone. \code{NULL}
+switches the check off.}
 
 \item{resolve_polytomies}{Resolve polytomies at random with
 \code{\link[ape:multi2di]{ape::multi2di()}}.}

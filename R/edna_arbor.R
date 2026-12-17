@@ -231,6 +231,13 @@ summary.edna_arbor <- function(object, ...) {
     for (i in seq_len(nrow(cv$otus)))
       cat(sprintf("    %-22s %5d (%5.1f%%)\n", cv$otus$category[i], cv$otus$n[i], cv$otus$percent[i]))
   }
+  gl <- object$guide$log
+  if (!is.null(gl$note) && any(!is.na(gl$note))) {
+    nn <- gl[!is.na(gl$note), ]
+    cat(sprintf("\nName matches rejected by the homonym check: %d (see res$guide$log$note)\n", nrow(nn)))
+    for (i in utils::head(seq_len(nrow(nn)), 5)) cat("    ", nn$taxon[i], ": ", nn$note[i], "\n", sep = "")
+    if (nrow(nn) > 5) cat("    ...\n")
+  }
   dr <- object$dropped
   if (!is.null(dr) && nrow(dr)) {
     n_all <- nrow(object$placement)

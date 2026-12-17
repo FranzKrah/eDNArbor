@@ -11,7 +11,8 @@ read_taxonomy(
   tax_col = 4,
   ranks = c(k = "kingdom", d = "kingdom", p = "phylum", c = "class", o = "order", f =
     "family", g = "genus", s = "species"),
-  na_patterns = c("Incertae_sedis", "^unidentified", "^uncultured", "^unknown", "^$")
+  na_patterns = c("Incertae_sedis", "^unidentified", "^uncultured", "^unknown", "^$"),
+  rank_suffix = NULL
 )
 }
 \arguments{
@@ -36,9 +37,17 @@ to rank names.}
 
 \item{na_patterns}{Regular expressions; names matching any of them are set
 to \code{NA}.}
+
+\item{rank_suffix}{For tables with several columns per rank (e.g.
+\code{genus}, \code{genus_boot}, \code{genus_80}): the suffix of the columns to use as
+ranks, e.g. \code{"_80"} for the names that passed an 80\% bootstrap cut-off.
+\code{NULL} (default) uses the plain rank columns.}
 }
 \value{
-A data frame with column \code{OTU} followed by the rank columns.
+A data frame with column \code{OTU} followed by the rank columns
+(domain, kingdom, phylum, class, order, family, genus, species, as far
+as present). Other columns (e.g. strand, accession, bootstrap values)
+are dropped with a message.
 }
 \description{
 Reads a taxonomy file or takes an existing data frame, and returns one row

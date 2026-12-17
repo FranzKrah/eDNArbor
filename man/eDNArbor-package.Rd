@@ -22,8 +22,16 @@ the most similar clade within their order (falling back to class).
 ultrametric.
 }
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/FranzKrah/eDNArbor}
+  \item Report bugs at \url{https://github.com/FranzKrah/eDNArbor/issues}
+}
+
+}
 \author{
-\strong{Maintainer}: Franz Krah \email{franzkrah@googlemail.com}
+\strong{Maintainer}: Franz Krah \email{krah@uni-bayreuth.de}
 
 }
 \keyword{internal}

@@ -34,6 +34,12 @@
 #'   the taxonomy names found below it belong to the higher taxon, and it is
 #'   not the root; otherwise the next rank is tried. Guards against
 #'   non-monophyletic orders swallowing much of the tree.
+#' @param check_ranks Guard against homonyms: a taxon matched by name in the
+#'   backbone is accepted only if it lies inside the group's taxa at these
+#'   ranks, wherever they are labelled nodes of the backbone (e.g. Tedersoo's
+#'   `P_`/`C_` labels). Otherwise the match is rejected (see `note` in the
+#'   log) and the group is treated as missing from the backbone. `NULL`
+#'   switches the check off.
 #' @param resolve_polytomies Resolve polytomies at random with
 #'   [ape::multi2di()].
 #' @param brlen `"grafen"` replaces branch lengths with Grafen's
@@ -50,9 +56,10 @@
 #' @export
 build_guide_tree <- function(backbone, tax, rank = c("genus", "family"),
                              groups = NULL, attach_at = NULL, mrca_attach = TRUE,
-                             mrca_min_purity = 0.9, resolve_polytomies = TRUE,
+                             mrca_min_purity = 0.9, check_ranks = c("phylum", "class"),
+                             resolve_polytomies = TRUE,
                              brlen = c("grafen", "keep"), grafen_power = 1, seed = NULL) {
-  if (inherits(backbone, "phylo")) backbone <- prepare_backbone(backbone)
+  if (is.character(backbone) || inherits(backbone, "phylo")) backbone <- prepare_backbone(backbone)
   rank <- rank[1]
   brlen <- match.arg(brlen)
   ranks <- setdiff(names(tax), "OTU")
@@ -76,6 +83,34 @@ build_guide_tree <- function(backbone, tax, rank = c("genus", "family"),
   hit <- ifelse(at_rank, lk$node[match(tg$group_taxon, lk$name)], NA_integer_)
   first_tip <- first_descendant_tip(tree)
 
+  # homonyms: a name match counts only if it lies inside the group's higher
+  # taxa (check_ranks) wherever these are labelled nodes of the backbone
+  rejected <- rep(NA_character_, length(targets))
+  chk <- intersect(check_ranks, ranks)
+  if (length(chk) && any(!is.na(hit))) {
+    iv0 <- tip_intervals(tree)
+    inside <- function(nd, r, v) {
+      h <- lk$node[lk$name == v & !lk$is_tip]
+      !length(h) || any(iv0$lo[h] <= iv0$lo[nd] & iv0$hi[h] >= iv0$hi[nd])
+    }
+    for (i in which(!is.na(hit))) {
+      info <- tax[tax$OTU %in% members[[targets[i]]], chk, drop = FALSE]
+      want <- vapply(chk, function(r) {
+        v <- stats::na.omit(info[[r]]); if (length(v)) names(sort(table(v), decreasing = TRUE))[1] else NA_character_
+      }, "")
+      cand <- lk$node[lk$name == tg$group_taxon[i]]
+      ok <- vapply(cand, function(nd) all(vapply(seq_along(chk), function(k)
+        is.na(want[k]) || inside(nd, chk[k], want[k]), NA)), NA)
+      if (any(ok)) {
+        hit[i] <- cand[which(ok)[1]]
+      } else {
+        bad <- chk[vapply(seq_along(chk), function(k) !is.na(want[k]) && !inside(cand[1], chk[k], want[k]), NA)]
+        rejected[i] <- paste0("name match outside its ", bad[1], " ", want[[bad[1]]])
+        hit[i] <- NA
+      }
+    }
+  }
+
   # taxa without a label of their own: MRCA of their lower-rank taxa in the backbone
   via_mrca <- rep(FALSE, length(targets))
   lower <- ranks[seq_along(ranks) > match(rank, ranks)]
@@ -86,14 +121,14 @@ build_guide_tree <- function(backbone, tax, rank = c("genus", "family"),
     if (length(nd) == 1) {
       hit[i] <- nd
     } else if (length(nd) > 1) {
-      hit[i] <- ape::getMRCA(tree, first_tip[nd])
+      hit[i] <- mrca_nodes(tree, nd, first_tip)
     }
     via_mrca[i] <- !is.na(hit[i])
   }
 
   log <- data.frame(taxon = targets, rank = tg$group_rank, status = NA_character_,
                     attached_rank = NA_character_, attached_to = NA_character_,
-                    stringsAsFactors = FALSE)
+                    note = rejected, stringsAsFactors = FALSE)
   rep_tip <- rep(NA_integer_, length(targets))
   used <- integer(0)
 
@@ -143,12 +178,13 @@ build_guide_tree <- function(backbone, tax, rank = c("genus", "family"),
       own <- lower & !is.na(hi_tab[[r]]) & hi_tab[[r]] == up
       if (!any(own)) return(NA_integer_)
       nds <- unique(found$node[own])
-      m <- if (length(nds) == 1) nds else ape::getMRCA(tree, first_tip[nds])
+      m <- mrca_nodes(tree, nds, first_tip)
       # purity: share of the found lower taxa under a node that belong to `up`
       known <- lower & !is.na(hi_tab[[r]])
       purity <- function(nd) {
         under <- known & iv$lo[found$node] >= iv$lo[nd] & iv$hi[found$node] <= iv$hi[nd]
-        c(pur = mean(hi_tab[[r]][under] == up), n_own = sum(under & hi_tab[[r]] == up))
+        pur <- if (any(under)) mean(hi_tab[[r]][under] == up) else 0
+        c(pur = pur, n_own = sum(under & hi_tab[[r]] == up))
       }
       pm <- purity(m)
       if (m != nt + 1 && pm[["pur"]] >= mrca_min_purity) return(m)
@@ -330,4 +366,15 @@ subtree_height <- function(tree, node) {
   d <- ape::node.depth.edgelength(tree)
   tips <- descendant_tips(tree, node)
   max(d[tips]) - d[node]
+}
+
+# MRCA of a set of nodes (tips or internal), given each node's first tip;
+# nested nodes can share their first tip, so use the second-to-first tips too
+mrca_nodes <- function(tree, nds, first_tip) {
+  nds <- unique(nds)
+  if (length(nds) == 1) return(nds)
+  nt <- ape::Ntip(tree)
+  tips <- unique(unlist(lapply(nds, function(nd)
+    if (nd <= nt) nd else first_tip[child_nodes(tree, nd)])))
+  ape::getMRCA(tree, tips)
 }

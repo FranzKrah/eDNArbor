@@ -23,7 +23,14 @@
 #'   to rank names.
 #' @param na_patterns Regular expressions; names matching any of them are set
 #'   to `NA`.
-#' @return A data frame with column `OTU` followed by the rank columns.
+#' @param rank_suffix For tables with several columns per rank (e.g.
+#'   `genus`, `genus_boot`, `genus_80`): the suffix of the columns to use as
+#'   ranks, e.g. `"_80"` for the names that passed an 80% bootstrap cut-off.
+#'   `NULL` (default) uses the plain rank columns.
+#' @return A data frame with column `OTU` followed by the rank columns
+#'   (domain, kingdom, phylum, class, order, family, genus, species, as far
+#'   as present). Other columns (e.g. strand, accession, bootstrap values)
+#'   are dropped with a message.
 #' @export
 #' @examples
 #' tax <- read_taxonomy(system.file("extdata", "its_example.tax", package = "eDNArbor"))
@@ -34,7 +41,8 @@ read_taxonomy <- function(file = NULL, data = NULL, format = c("auto", "table", 
                                     c = "class", o = "order", f = "family",
                                     g = "genus", s = "species"),
                           na_patterns = c("Incertae_sedis", "^unidentified",
-                                          "^uncultured", "^unknown", "^$")) {
+                                          "^uncultured", "^unknown", "^$"),
+                          rank_suffix = NULL) {
   rank_names <- unique(unname(ranks))
   format <- match.arg(format)
   if (!is.null(file) && format != "sintax") {
@@ -72,6 +80,22 @@ read_taxonomy <- function(file = NULL, data = NULL, format = c("auto", "table", 
   }
   if (!"OTU" %in% names(data)) stop("Taxonomy needs a column named 'OTU'.")
   data <- as.data.frame(data, stringsAsFactors = FALSE)
+  # keep only rank columns, in taxonomic order
+  known <- c("domain", "kingdom", "phylum", "class", "order", "family", "genus", "species")
+  if (!is.null(rank_suffix)) {
+    cols <- paste0(known, rank_suffix)
+    if (!any(cols %in% names(data)))
+      stop("No columns named <rank>", rank_suffix, " in the taxonomy.")
+    data <- data.frame(OTU = data$OTU, data[, cols[cols %in% names(data)], drop = FALSE],
+                       stringsAsFactors = FALSE, check.names = FALSE)
+    names(data) <- c("OTU", known[cols %in% cols[cols %in% names(data)]])
+  }
+  extra <- setdiff(names(data), c("OTU", known))
+  if (length(extra)) {
+    message("Ignoring columns that are not ranks: ", paste(extra, collapse = ", "))
+    data <- data[, c("OTU", intersect(known, names(data))), drop = FALSE]
+  }
+  data <- data[, c("OTU", intersect(known, names(data))), drop = FALSE]
   rk <- setdiff(names(data), "OTU")
   for (r in rk) {
     v <- as.character(data[[r]])

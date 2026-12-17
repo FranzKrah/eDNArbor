@@ -135,3 +135,23 @@ test_that("the backbone can be rooted on an outgroup given by taxonomy", {
   expect_true(any(vapply(sides, function(x) setequal(x, c("E", "F")), NA)))
   expect_error(prepare_backbone(tr, outgroup = c("A", "C")), "one clade")
 })
+
+test_that("MRCA of nested labelled nodes is the outer node", {
+  tr <- ape::read.tree(text = "(((A:1,B:1)X:1,C:1)Y:1,(D:1,E:1)Z:1)R;")
+  ft <- first_descendant_tip(tr)
+  ny <- ape::Ntip(tr) + match("Y", tr$node.label); nx <- ape::Ntip(tr) + match("X", tr$node.label)
+  expect_equal(mrca_nodes(tr, c(nx, ny), ft), ny)
+})
+
+test_that("a genus name match outside its phylum is rejected as homonym", {
+  # backbone: Caudospora sits in phylum P_Rozello, but the OTUs are Ascomycota
+  tr <- ape::read.tree(text = "((G_Caudospora:1,G_Rozella:1)P_Rozello:1,((G_Diaporthe:1,G_Valsa:1)F_Diap:1,G_Xylaria:1)P_Ascomycota:1)R;")
+  tax <- data.frame(OTU = paste0("o", 1:4), phylum = c("Ascomycota", "Ascomycota", "Ascomycota", "Rozello"),
+                    family = c("Diap", "Diap", "Xyl", NA), genus = c("Caudospora", "Diaporthe", "Xylaria", "Rozella"))
+  g <- build_guide_tree(tr, tax, "genus", resolve_polytomies = FALSE, brlen = "keep")
+  st <- setNames(g$log$status, g$log$taxon)
+  expect_equal(st[["Caudospora"]], "attached_family")
+  expect_match(g$log$note[g$log$taxon == "Caudospora"], "phylum Ascomycota")
+  g2 <- build_guide_tree(tr, tax, "genus", resolve_polytomies = FALSE, brlen = "keep", check_ranks = NULL)
+  expect_equal(g2$log$status[g2$log$taxon == "Caudospora"], "backbone_tip")
+})

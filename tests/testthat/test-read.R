@@ -46,3 +46,15 @@ test_that("SINTAX files are still detected", {
   expect_false(any(grepl(",", tax$OTU)))
   expect_true("genus" %in% names(tax))
 })
+
+test_that("read_taxonomy keeps only rank columns and can use suffixed ones", {
+  f <- tempfile(fileext = ".tsv")
+  writeLines(c("OTU_ID\tstrand\tkingdom\tgenus\tgenus_boot\tkingdom_80\tgenus_80",
+               "a\t+\tFungi\tMortierella\t0.9\tFungi\tMortierella",
+               "b\t+\tFungi\tPorpidia\t0.01\tFungi\tNA"), f)
+  expect_message(t1 <- read_taxonomy(f), "not ranks")
+  expect_equal(names(t1), c("OTU", "kingdom", "genus"))
+  t2 <- suppressMessages(read_taxonomy(f, rank_suffix = "_80"))
+  expect_equal(names(t2), c("OTU", "kingdom", "genus"))
+  expect_equal(t2$genus, c("Mortierella", NA))
+})
